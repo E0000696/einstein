@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 3D: Puente Einstein-Rosen</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --panel: rgba(9, 13, 30, 0.78);
+      --text: #f3f7ff;
+      --muted: #aab7d4;
+      --accent: #70e1ff;
+      --accent2: #ff9b70;
+      --danger: #ff5f7a;
+      --ok: #9cffb0;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(16, 22, 51, 0.42) 0%, rgba(0, 0, 0, 0.96) 54%, #000 100%);
+      touch-action: none;
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+
+    .hud {
+      position: fixed;
+      inset: 18px auto auto 18px;
+      width: min(410px, calc(100vw - 36px));
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 22px;
+      padding: 18px 18px 16px;
+      box-shadow: 0 20px 80px rgba(0,0,0,.45);
+      z-index: 5;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(20px, 3vw, 30px);
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+    }
+
+    .subtitle {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .badge-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 12px 0 14px;
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 7px 9px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.1);
+      color: #dce7ff;
+    }
+
+    .controls {
+      display: grid;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .control {
+      display: grid;
+      gap: 7px;
+    }
+
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      color: #eaf1ff;
+      font-size: 13px;
+    }
+
+    .control span {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+      margin-top: 4px;
+    }
+
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 14px;
+      padding: 11px 12px;
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+      background: linear-gradient(135deg, rgba(112,225,255,.95), rgba(112,120,255,.95));
+      box-shadow: 0 10px 30px rgba(90,160,255,.2);
+      transition: transform .16s ease, filter .16s ease;
+    }
+
+    button:hover { transform: translateY(-1px); filter: brightness(1.1); }
+    button.secondary { background: linear-gradient(135deg, rgba(255,155,112,.95), rgba(255,95,122,.95)); }
+
+    .legend {
+      position: fixed;
+      right: 18px;
+      top: 18px;
+      width: min(360px, calc(100vw - 36px));
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 22px;
+      padding: 16px;
+      z-index: 5;
+    }
+
+    .legend h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .legend p, .note {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+      margin: 8px 0 0;
+    }
+
+    .key {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .key-item {
+      display: grid;
+      grid-template-columns: 12px 1fr;
+      gap: 9px;
+      align-items: center;
+      color: #dfe9ff;
+      font-size: 13px;
+    }
+
+    .dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 18px currentColor; }
+    .blue { color: var(--accent); background: var(--accent); }
+    .orange { color: var(--accent2); background: var(--accent2); }
+    .pink { color: var(--danger); background: var(--danger); }
+    .green { color: var(--ok); background: var(--ok); }
+
+    .status {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      width: min(680px, calc(100vw - 36px));
+      background: rgba(0,0,0,.44);
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 18px;
+      padding: 12px 14px;
+      text-align: center;
+      color: #eaf1ff;
+      font-size: 14px;
+      line-height: 1.35;
+      backdrop-filter: blur(14px);
+      z-index: 5;
+    }
+
+    .warning {
+      color: #ffd0d8;
+      font-weight: 700;
+    }
+
+    @media (max-width: 840px) {
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+
+      .hud {
+        inset: 10px 10px auto 10px;
+        width: auto;
+        max-height: 42vh;
+        overflow-y: auto;
+        padding: 13px;
+        border-radius: 18px;
+      }
+
+      h1 { font-size: 20px; }
+      .subtitle { font-size: 12px; margin-bottom: 9px; }
+      .badge-row { margin: 8px 0 9px; gap: 6px; }
+      .badge { font-size: 10px; padding: 5px 7px; }
+      .controls { gap: 8px; margin-top: 8px; }
+      .control { gap: 4px; }
+      .control label { font-size: 12px; }
+      .buttons { grid-template-columns: 1fr 1fr; gap: 7px; }
+      button { padding: 9px 10px; font-size: 12px; border-radius: 12px; }
+
+      .legend {
+        right: 10px;
+        top: auto;
+        bottom: 72px;
+        width: min(330px, calc(100vw - 20px));
+        max-height: 27vh;
+        overflow-y: auto;
+        padding: 12px;
+        border-radius: 18px;
+      }
+
+      .legend h2 { font-size: 14px; }
+      .legend p, .note, .key-item { font-size: 11px; }
+      .key { gap: 6px; margin-top: 8px; }
+
+      .status {
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        transform: none;
+        width: auto;
+        padding: 10px 11px;
+        font-size: 12px;
+        border-radius: 15px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .legend {
+        display: none;
+      }
+      .hud {
+        max-height: 45vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <section class="hud">
+    <h1>Puente Einstein-Rosen en 3D</h1>
+    <p class="subtitle">
+      Una visualización educativa de cómo una solución matemática de la Relatividad General puede extenderse hacia regiones como agujero negro, agujero blanco y “otro universo”.
+    </p>
+
+    <div class="badge-row">
+      <div class="badge">No es simulación física exacta</div>
+      <div class="badge">Modelo visual</div>
+      <div class="badge">Three.js</div>
+      <div class="badge">Materia entra y sale</div>
+    </div>
+
+    <div class="controls">
+      <div class="control">
+        <label>Curvatura del espacio-tiempo <span id="curvaturaVal">1.0</span></label>
+        <input id="curvatura" type="range" min="0.35" max="2.4" step="0.05" value="1" />
+      </div>
+
+      <div class="control">
+        <label>Rotación tipo Kerr <span id="rotacionVal">0.45</span></label>
+        <input id="rotacion" type="range" min="0" max="2" step="0.05" value="0.45" />
+      </div>
+
+      <div class="control">
+        <label>Inestabilidad del horizonte interior <span id="inestabilidadVal">0.15</span></label>
+        <input id="inestabilidad" type="range" min="0" max="1" step="0.01" value="0.15" />
+      </div>
+
+      <div class="control">
+        <label>Velocidad de partículas <span id="velocidadVal">1.0</span></label>
+        <input id="velocidad" type="range" min="0.15" max="3" step="0.05" value="1" />
+      </div>
+
+      <div class="buttons">
+        <button id="toggleParticles">Pausar partículas</button>
+        <button id="reset" class="secondary">Reiniciar vista</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="legend">
+    <h2>¿Qué estás viendo?</h2>
+    <div class="key">
+      <div class="key-item"><i class="dot blue"></i><span>Agujero negro: región donde todo entra.</span></div>
+      <div class="key-item"><i class="dot orange"></i><span>Agujero blanco: región matemática donde todo sale.</span></div>
+      <div class="key-item"><i class="dot green"></i><span>Puente: conexión idealizada entre regiones del espacio-tiempo.</span></div>
+      <div class="key-item"><i class="dot pink"></i><span>Anillo de Kerr: versión visual de una singularidad en rotación.</span></div>
+      <div class="key-item"><i class="dot blue"></i><span>Materia azul: cae y espirala hacia el agujero negro.</span></div>
+      <div class="key-item"><i class="dot orange"></i><span>Materia naranja: emerge expulsada desde el agujero blanco.</span></div>
+    </div>
+    <p>
+      La malla representa una “hoja” del espacio-tiempo deformada por gravedad. Las partículas muestran la idea de trayectorias: entran por un lado, cruzan el puente y emergen por otro.
+    </p>
+    <p class="note">
+      En la realidad, un puente así probablemente colapsaría sin materia exótica o condiciones que hoy no sabemos producir.
+    </p>
+  </section>
+
+  <div class="status" id="status">
+    Las ecuaciones pueden abrir una puerta matemática. La física real decide si esa puerta puede mantenerse abierta.
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const canvas = document.getElementById('canvas');
+    const isMobile = window.matchMedia('(max-width: 840px)').matches;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+    scene.fog = new THREE.FogExp2(0x000000, isMobile ? 0.048 : 0.035);
+
+    const camera = new THREE.PerspectiveCamera(isMobile ? 66 : 58, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, isMobile ? 5.4 : 7.8, isMobile ? 16.5 : 13.5);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.enablePan = !isMobile;
+    controls.minDistance = isMobile ? 8 : 5;
+    controls.maxDistance = 32;
+    controls.target.set(0, 0, 0);
+
+    const ambient = new THREE.AmbientLight(0xffffff, 0.32);
+    scene.add(ambient);
+
+    const keyLight = new THREE.PointLight(0x70e1ff, 4.3, 42);
+    keyLight.position.set(-4, 5, 5);
+    scene.add(keyLight);
+
+    const warmLight = new THREE.PointLight(0xff9b70, 3.5, 42);
+    warmLight.position.set(4, -2, -5);
+    scene.add(warmLight);
+
+    const coreLight = new THREE.PointLight(0xffffff, 1.7, 12);
+    scene.add(coreLight);
+
+    const params = {
+      curvatura: 1,
+      rotacion: 0.45,
+      inestabilidad: 0.15,
+      velocidad: 1,
+      particlesRunning: true
+    };
+
+    const els = {
+      curvatura: document.getElementById('curvatura'),
+      rotacion: document.getElementById('rotacion'),
+      inestabilidad: document.getElementById('inestabilidad'),
+      velocidad: document.getElementById('velocidad'),
+      curvaturaVal: document.getElementById('curvaturaVal'),
+      rotacionVal: document.getElementById('rotacionVal'),
+      inestabilidadVal: document.getElementById('inestabilidadVal'),
+      velocidadVal: document.getElementById('velocidadVal'),
+      toggleParticles: document.getElementById('toggleParticles'),
+      reset: document.getElementById('reset'),
+      status: document.getElementById('status')
+    };
+
+    function bindRange(name) {
+      els[name].addEventListener('input', () => {
+        params[name] = Number(els[name].value);
+        els[name + 'Val'].textContent = params[name].toFixed(name === 'inestabilidad' ? 2 : 2).replace(/\.00$/, '.0');
+        updateStatus();
+        rebuildSurface();
+      });
+    }
+    ['curvatura', 'rotacion', 'inestabilidad', 'velocidad'].forEach(bindRange);
+
+    els.toggleParticles.addEventListener('click', () => {
+      params.particlesRunning = !params.particlesRunning;
+      els.toggleParticles.textContent = params.particlesRunning ? 'Pausar partículas' : 'Reanudar partículas';
+    });
+
+    els.reset.addEventListener('click', () => {
+      camera.position.set(0, isMobile ? 5.4 : 7.8, isMobile ? 16.5 : 13.5);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+
+    function updateStatus() {
+      if (params.inestabilidad > 0.72) {
+        els.status.innerHTML = '<span class="warning">Inestabilidad alta:</span> el horizonte interior se vuelve caótico. En modelos reales, el puente probablemente colapsaría.';
+      } else if (params.rotacion > 1.35) {
+        els.status.textContent = 'Con más rotación, la singularidad se visualiza como anillo: una idea asociada a la métrica de Kerr.';
+      } else if (params.curvatura > 1.6) {
+        els.status.textContent = 'Mayor curvatura: la geometría se estrecha y el puente se vuelve más extremo.';
+      } else {
+        els.status.textContent = 'Las ecuaciones pueden abrir una puerta matemática. La física real decide si esa puerta puede mantenerse abierta.';
+      }
+    }
+
+    const gridGroup = new THREE.Group();
+    scene.add(gridGroup);
+
+    let surfaceMesh;
+    let lineMesh;
+
+    function surfacePoint(u, v, curvatura, rotacion, inestabilidad) {
+      // u: recorrido longitudinal del puente | v: ángulo circular
+      const throat = 1.08 + 0.08 * Math.sin(u * 2.0);
+      const radius = throat + Math.pow(Math.abs(u), 1.72) * 0.105 * curvatura;
+      const twist = u * rotacion * 0.55;
+      const chaos = inestabilidad * 0.16 * Math.sin(7 * u + 5 * v) * Math.exp(-Math.abs(u) * 0.16);
+      const r = radius + chaos;
+
+      const x = u;
+      const y = r * Math.cos(v + twist);
+      const z = r * Math.sin(v + twist);
+      return new THREE.Vector3(x, y, z);
+    }
+
+    function rebuildSurface() {
+      if (surfaceMesh) {
+        surfaceMesh.geometry.dispose();
+        surfaceMesh.material.dispose();
+        gridGroup.remove(surfaceMesh);
+      }
+      if (lineMesh) {
+        lineMesh.geometry.dispose();
+        lineMesh.material.dispose();
+        gridGroup.remove(lineMesh);
+      }
+
+      const segmentsU = 96;
+      const segmentsV = 48;
+      const uMin = -6.2;
+      const uMax = 6.2;
+
+      const geometry = new THREE.BufferGeometry();
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      const colorA = new THREE.Color(0x70e1ff);
+      const colorB = new THREE.Color(0xff9b70);
+      const colorC = new THREE.Color(0x9cffb0);
+
+      for (let i = 0; i <= segmentsU; i++) {
+        const u = uMin + (uMax - uMin) * (i / segmentsU);
+        for (let j = 0; j <= segmentsV; j++) {
+          const v = Math.PI * 2 * (j / segmentsV);
+          const p = surfacePoint(u, v, params.curvatura, params.rotacion, params.inestabilidad);
+          positions.push(p.x, p.y, p.z);
+
+          const t = (u - uMin) / (uMax - uMin);
+          const c = Math.abs(u) < 1.15 ? colorC.clone() : colorA.clone().lerp(colorB, t);
+          colors.push(c.r, c.g, c.b);
+        }
+      }
+
+      for (let i = 0; i < segmentsU; i++) {
+        for (let j = 0; j < segmentsV; j++) {
+          const a = i * (segmentsV + 1) + j;
+          const b = a + segmentsV + 1;
+          const c = b + 1;
+          const d = a + 1;
+          indices.push(a, b, d, b, c, d);
+        }
+      }
+
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+
+      const material = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.38,
+        metalness: 0.08,
+        roughness: 0.34,
+        side: THREE.DoubleSide
+      });
+      surfaceMesh = new THREE.Mesh(geometry, material);
+      gridGroup.add(surfaceMesh);
+
+      const wire = new THREE.WireframeGeometry(geometry);
+      const wireMat = new THREE.LineBasicMaterial({ color: 0xdde8ff, transparent: true, opacity: 0.22 });
+      lineMesh = new THREE.LineSegments(wire, wireMat);
+      gridGroup.add(lineMesh);
+    }
+    rebuildSurface();
+
+    function makeLabel(text, color = '#ffffff') {
+      const c = document.createElement('canvas');
+      const ctx = c.getContext('2d');
+      c.width = 512;
+      c.height = 128;
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.font = '700 42px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,.8)';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = color;
+      ctx.fillText(text, 256, 64);
+      const texture = new THREE.CanvasTexture(c);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
+      sprite.scale.set(3.6, 0.9, 1);
+      return sprite;
+    }
+
+    const labelBlack = makeLabel('Agujero negro', '#70e1ff');
+    labelBlack.position.set(-5.6, 2.75, 0);
+    scene.add(labelBlack);
+
+    const labelWhite = makeLabel('Agujero blanco', '#ffb58e');
+    labelWhite.position.set(5.6, 2.75, 0);
+    scene.add(labelWhite);
+
+    const labelBridge = makeLabel('Puente Einstein-Rosen', '#b8ffc5');
+    labelBridge.position.set(0, -2.45, 0);
+    scene.add(labelBridge);
+
+    // Event horizons / mouths
+    const ringGeo = new THREE.TorusGeometry(1.38, 0.045, 16, 140);
+    const blackMat = new THREE.MeshBasicMaterial({ color: 0x70e1ff, transparent: true, opacity: 0.86 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xff9b70, transparent: true, opacity: 0.86 });
+    const throatMat = new THREE.MeshBasicMaterial({ color: 0x9cffb0, transparent: true, opacity: 0.72 });
+
+    const blackRing = new THREE.Mesh(ringGeo, blackMat);
+    blackRing.rotation.y = Math.PI / 2;
+    blackRing.position.x = -4.65;
+    scene.add(blackRing);
+
+    const whiteRing = new THREE.Mesh(ringGeo, whiteMat);
+    whiteRing.rotation.y = Math.PI / 2;
+    whiteRing.position.x = 4.65;
+    scene.add(whiteRing);
+
+    const throatRing = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.035, 16, 140), throatMat);
+    throatRing.rotation.y = Math.PI / 2;
+    scene.add(throatRing);
+
+    const kerrRing = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.032, 16, 120), new THREE.MeshBasicMaterial({ color: 0xff5f7a, transparent: true, opacity: 0.94 }));
+    kerrRing.rotation.y = Math.PI / 2;
+    scene.add(kerrRing);
+
+    // Stars: fondo negro con estrellas brillantes y ligeras capas de profundidad
+    function createStarField(count, radius, size, opacity) {
+      const geo = new THREE.BufferGeometry();
+      const positions = [];
+      const colors = [];
+      for (let i = 0; i < count; i++) {
+        const r = radius * (0.38 + 0.62 * Math.cbrt(Math.random()));
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        positions.push(
+          r * Math.sin(phi) * Math.cos(theta),
+          r * Math.cos(phi),
+          r * Math.sin(phi) * Math.sin(theta)
+        );
+        const tint = new THREE.Color(0xffffff).lerp(
+          new THREE.Color(Math.random() > 0.5 ? 0x70e1ff : 0xffc7a3),
+          Math.random() * 0.28
+        );
+        colors.push(tint.r, tint.g, tint.b);
+      }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const mat = new THREE.PointsMaterial({
+        size,
+        vertexColors: true,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      return new THREE.Points(geo, mat);
+    }
+    const starFieldFar = createStarField(isMobile ? 1400 : 2600, 78, isMobile ? 0.06 : 0.052, 0.95);
+    const starFieldGlow = createStarField(isMobile ? 220 : 420, 55, isMobile ? 0.13 : 0.105, 0.78);
+    scene.add(starFieldFar, starFieldGlow);
+
+    // Particle streams
+    const particleCount = isMobile ? 110 : 180;
+    const particleGeo = new THREE.SphereGeometry(0.055, 12, 12);
+    const particleMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const particles = [];
+    const particleGroup = new THREE.Group();
+    scene.add(particleGroup);
+
+    for (let i = 0; i < particleCount; i++) {
+      const m = new THREE.Mesh(particleGeo, particleMat.clone());
+      m.userData = {
+        t: Math.random(),
+        lane: Math.random() * Math.PI * 2,
+        wobble: Math.random() * 9,
+        dir: Math.random() > 0.5 ? 1 : 1
+      };
+      const c = new THREE.Color().setHSL(0.55 + Math.random() * 0.12, 1, 0.68);
+      m.material.color = c;
+      particleGroup.add(m);
+      particles.push(m);
+    }
+
+    function particlePath(t, lane, time) {
+      const u = -6.6 + 13.2 * t;
+      const v = lane + 1.1 * Math.sin(t * Math.PI * 2 + time * 0.9);
+      const p = surfacePoint(u * 0.86, v, params.curvatura, params.rotacion, params.inestabilidad);
+      const offset = 0.28 + 0.18 * Math.sin(time + lane);
+      const normalish = new THREE.Vector3(0, Math.cos(v), Math.sin(v)).multiplyScalar(offset);
+      return p.add(normalish);
+    }
+
+    // Accretion / energy discs
+    const discGroup = new THREE.Group();
+    scene.add(discGroup);
+    function createDisc(x, color, inward=true) {
+      const g = new THREE.BufferGeometry();
+      const pos = [];
+      const col = [];
+      const c1 = new THREE.Color(color);
+      for (let i=0; i<900; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 1.6 + Math.random() * 2.5;
+        const y = Math.cos(angle) * radius;
+        const z = Math.sin(angle) * radius * 0.42;
+        pos.push(x + (Math.random()-.5)*0.2, y, z);
+        const c = c1.clone().lerp(new THREE.Color(0xffffff), Math.random()*0.35);
+        col.push(c.r,c.g,c.b);
+      }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+      const mat = new THREE.PointsMaterial({ size: 0.035, vertexColors: true, transparent: true, opacity: 0.84, blending: THREE.AdditiveBlending });
+      const pts = new THREE.Points(g, mat);
+      pts.userData.inward = inward;
+      return pts;
+    }
+    const blackDisc = createDisc(-4.65, 0x70e1ff, true);
+    const whiteDisc = createDisc(4.65, 0xff9b70, false);
+    discGroup.add(blackDisc, whiteDisc);
+
+    // Flujo extra de materia: entrada hacia agujero negro y salida desde agujero blanco
+    const matterGroup = new THREE.Group();
+    scene.add(matterGroup);
+
+    const matterGeo = new THREE.SphereGeometry(isMobile ? 0.05 : 0.065, 10, 10);
+    const matterCount = isMobile ? 120 : 220;
+    const inflow = [];
+    const outflow = [];
+
+    function createMatterParticle(color, mode, i) {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(matterGeo, mat);
+      mesh.userData = {
+        t: Math.random(),
+        phase: Math.random() * Math.PI * 2,
+        radiusSeed: 0.75 + Math.random() * 1.25,
+        zSeed: (Math.random() - 0.5) * 0.45,
+        mode,
+        offset: i / matterCount
+      };
+      matterGroup.add(mesh);
+      return mesh;
+    }
+
+    for (let i = 0; i < matterCount; i++) {
+      inflow.push(createMatterParticle(0x70e1ff, 'in', i));
+      outflow.push(createMatterParticle(0xff9b70, 'out', i));
+    }
+
+    function setMatterPosition(mesh, time, dt) {
+      const d = mesh.userData;
+      d.t += dt * params.velocidad * (d.mode === 'in' ? 0.18 : 0.22);
+      if (d.t > 1) d.t -= 1;
+
+      const t = d.t;
+      const spin = time * (d.mode === 'in' ? 2.8 : -2.2) + d.phase + t * Math.PI * 7;
+      const instabilityShake = params.inestabilidad * 0.09;
+
+      if (d.mode === 'in') {
+        // Materia exterior que espirala, se calienta y cae hacia la boca azul.
+        const x = -8.4 + 3.75 * t;
+        const radius = (2.9 * (1 - t) + 0.34) * d.radiusSeed;
+        const y = Math.cos(spin) * radius;
+        const z = Math.sin(spin) * radius * 0.48 + d.zSeed;
+        mesh.position.set(
+          x + (Math.random() - 0.5) * instabilityShake,
+          y,
+          z + (Math.random() - 0.5) * instabilityShake
+        );
+        mesh.scale.setScalar(0.45 + 1.45 * (1 - Math.abs(t - 0.82)));
+        mesh.material.opacity = 0.35 + 0.65 * t;
+      } else {
+        // Materia que emerge desde el agujero blanco y se abre como chorro/disco.
+        const x = 4.58 + 4.25 * t;
+        const spread = 0.32 + 2.9 * t;
+        const y = Math.cos(spin) * spread * d.radiusSeed;
+        const z = Math.sin(spin) * spread * 0.46 + d.zSeed;
+        mesh.position.set(
+          x + (Math.random() - 0.5) * instabilityShake,
+          y,
+          z + (Math.random() - 0.5) * instabilityShake
+        );
+        mesh.scale.setScalar(1.55 - 0.8 * t);
+        mesh.material.opacity = 0.95 * (1 - t) + 0.18;
+      }
+    }
+
+    // Flechas luminosas sutiles para reforzar dirección del flujo de materia
+    const arrowGroup = new THREE.Group();
+    scene.add(arrowGroup);
+    function makeArrow(color, x, dir) {
+      const group = new THREE.Group();
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.13, 0.38, 18),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending })
+      );
+      cone.rotation.z = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      cone.position.x = x;
+      group.add(cone);
+      return group;
+    }
+    const inArrow = makeArrow(0x70e1ff, -5.45, 1);
+    const outArrow = makeArrow(0xff9b70, 5.45, 1);
+    arrowGroup.add(inArrow, outArrow);
+
+    let last = performance.now();
+    function animate(now) {
+      const dt = Math.min((now - last) / 1000, 0.033);
+      last = now;
+      const time = now * 0.001;
+
+      controls.update();
+      starFieldFar.rotation.y += dt * 0.006;
+      starFieldGlow.rotation.y -= dt * 0.012;
+      starFieldGlow.material.opacity = 0.64 + 0.22 * Math.sin(time * 1.7);
+
+      gridGroup.rotation.x = 0.08 * Math.sin(time * 0.3);
+      gridGroup.rotation.y += dt * 0.03;
+
+      blackRing.rotation.x += dt * (0.7 + params.rotacion);
+      whiteRing.rotation.x -= dt * (0.55 + params.rotacion);
+      throatRing.rotation.x += dt * (0.4 + params.rotacion * 0.7);
+      kerrRing.scale.setScalar(1 + params.rotacion * 0.22);
+      kerrRing.rotation.z += dt * (1.4 + params.rotacion * 2.2);
+      kerrRing.rotation.x = Math.sin(time * 0.6) * 0.18;
+
+      coreLight.intensity = 1.35 + Math.sin(time * 2.0) * 0.25 + params.inestabilidad * 1.4;
+      keyLight.intensity = 3.6 + params.curvatura * 0.65;
+      warmLight.intensity = 3.0 + params.rotacion * 0.6;
+
+      blackDisc.rotation.x += dt * (1.1 + params.rotacion);
+      whiteDisc.rotation.x -= dt * (0.9 + params.rotacion);
+      blackDisc.rotation.z = 0.2 * Math.sin(time);
+      whiteDisc.rotation.z = -0.2 * Math.cos(time);
+
+      if (params.particlesRunning) {
+        for (const p of particles) {
+          p.userData.t += dt * 0.055 * params.velocidad;
+          if (p.userData.t > 1) p.userData.t -= 1;
+          const pos = particlePath(p.userData.t, p.userData.lane, time + p.userData.wobble);
+          const chaosJitter = params.inestabilidad * 0.12;
+          p.position.set(
+            pos.x + (Math.random() - 0.5) * chaosJitter,
+            pos.y + (Math.random() - 0.5) * chaosJitter,
+            pos.z + (Math.random() - 0.5) * chaosJitter
+          );
+          const s = 0.75 + 1.25 * Math.sin(p.userData.t * Math.PI);
+          p.scale.setScalar(s);
+        }
+      }
+
+      if (params.particlesRunning) {
+        for (const m of inflow) setMatterPosition(m, time, dt);
+        for (const m of outflow) setMatterPosition(m, time, dt);
+      }
+      matterGroup.visible = params.particlesRunning;
+      inArrow.position.y = Math.sin(time * 2.4) * 0.18;
+      outArrow.position.y = Math.sin(time * 2.1 + 1.4) * 0.18;
+      arrowGroup.visible = params.particlesRunning;
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
